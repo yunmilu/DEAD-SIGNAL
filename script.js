@@ -1,4 +1,13 @@
-const SAVE_KEY = "dead_signal_save_v1";
+const SAVE_KEY = "dead_signal_hard_v1";
+
+/* 내부 설정 진범: "seodoyun" (서도윤 — 시립 분석실·중계 서버 권한 보유자, 약물 유통 경로 설계자)
+   단, 게임 화면/심문/추리에서는 플레이어가 직접 단서와 진술 모순을 대조해 찾아내야 함 */
+const SECRET_CASE_CONFIG = {
+  trueCulpritId: "seodoyun",
+  drugMechanism: "변형 신경계 약물(갈증 증폭 + 물공포증 유발)",
+  relayHub: "해담만 창고 7번 중계 노드 & 분석실 계정 로그",
+  decisiveClueId: "c9"
+};
 
 const AudioSys = (() => {
   let ctx = null;
@@ -36,7 +45,7 @@ const AudioSys = (() => {
       beep(523.25, 0.1, "sine", 0.045);
       setTimeout(() => beep(783.99, 0.18, "sine", 0.045), 80);
     } else if (name === "wrong") {
-      beep(175, 0.24, "sawtooth", 0.04);
+      beep(165, 0.28, "sawtooth", 0.045);
     } else if (name === "success") {
       [523.25, 659.25, 783.99].forEach((f, i) => {
         setTimeout(() => beep(f, 0.25, "triangle", 0.045), i * 85);
@@ -59,107 +68,276 @@ const AudioSys = (() => {
 })();
 
 const PROLOGUE_LINES = [
-  { who: "시스템", text: "해담시 경찰청 강력반 · 03:17 AM", type: "sys" },
-  { who: "신고자", text: "폐모텔 2층 라이브 방송 중인데... 바닥에 사람이 누워 있어요.", type: "chat" },
-  { who: "한태린", text: "(자리에서 일어나며) 폐모텔... 오빠가 오늘 밤 그쪽을 수사하러 갔는데.", type: "tarin" },
-  { who: "시스템", text: "현장 도착. 신원 확인 — 한태건 경감.", type: "sys" },
-  { who: "한태린", text: "6개월간 6명. 물가에서 발견된 탈수 사망 사건... 오빠가 남긴 흔적부터 찾자.", type: "tarin" }
+  { who: "시스템", text: "03:17 AM · 해담시 경찰청 강력반 긴급 수신. 폐모텔 2층 라이브 신호 두절.", type: "sys" },
+  { who: "신고자", text: "바닥에 사람이 쓰러져 있어요... 숨을 안 쉬는 것 같습니다.", type: "chat" },
+  { who: "한태린", text: "오빠(한태건 경감)가 위장 수사로 들어가던 곳이 폐모텔이었어. 먼저 가야 해.", type: "tarin" },
+  { who: "시스템", text: "현장 확인: 한태건 경감 사망. 6개월간 이어진 물가 연쇄 탈수사와 연결 의심.", type: "sys" },
+  { who: "한태린", text: "누군가 사건을 탈수사로 덮고, 신호까지 조작했어. 겉모습만 보고 속지 말자.", type: "tarin" }
 ];
 
+/* 구역 4곳: 단서를 모을수록 다음 구역이 열리지만,
+   다른 구역에 있는 핵심 단서와 교란 단서를 함께 조합해야 진실이 드러남 */
 const LOCATIONS = [
   {
     id: "dock",
     name: "해담만 부두",
     icon: "⚓",
-    x: 24,
-    y: 66,
+    x: 20,
+    y: 68,
     unlocked: true,
-    desc: "차가운 바닷바람이 부는 부두. 물가 근처에서 이상 탈수 피해자들이 잇따라 발견되었다."
+    desc: "연쇄 탈수 사망자가 발견된 해담만 일대. 물가 바로 앞인데도 체내 수분이 극도로 고갈되어 있다."
   },
   {
     id: "motel",
     name: "외곽 폐모텔",
     icon: "🏚️",
-    x: 54,
-    y: 34,
+    x: 46,
+    y: 32,
     unlocked: false,
-    desc: "한태건 경감이 마지막으로 향했던 폐모텔 2층. 라이브 스트림 신호가 끊긴 곳이다."
+    desc: "한태건 경감이 마지막으로 접속했던 폐모텔 2층. 스트림 녹화 파일과 출입 흔적이 남아 있다."
   },
   {
     id: "lab",
     name: "시립 분석실",
     icon: "🔬",
-    x: 78,
-    y: 56,
+    x: 72,
+    y: 44,
     unlocked: false,
-    desc: "부검 소견과 미확인 약물 성분을 대조하는 곳."
+    desc: "독극물·약물 성분 분석과 디지털 포렌식 로그를 다루는 구역. 접근 권한 기록이 민감하다."
+  },
+  {
+    id: "warehouse",
+    name: "항만 7번 창고",
+    icon: "📦",
+    x: 82,
+    y: 72,
+    unlocked: false,
+    desc: "물류 보관과 외부 중계 장비가 설치되어 있던 구역. 삭제하려다 남은 흔적이 있다."
   }
 ];
 
+/* 10개 단서: 진실과 연결되는 핵심 단서 + 혼선을 주는 교란/부수 단서 */
 const CLUES = [
-  { id: "c1", loc: "dock", icon: "💧", title: "물가 앞 탈수 시신", desc: "수분이 충분한 물가 바로 옆에서 극심한 탈수로 숨진 흔적." },
-  { id: "c2", loc: "dock", icon: "💊", title: "미확인 신경계 약물", desc: "혈액에서 검출된 변형 약물. 극심한 갈증과 물에 대한 공포를 유발한다." },
-  { id: "c3", loc: "motel", icon: "📹", title: "라이브 캠 기록", desc: "03:15 AM 직전, 한태건 경감이 누군가와 대치하며 남긴 음성 파형." },
-  { id: "c4", loc: "motel", icon: "🪪", title: "위조 출입증 조각", desc: "해담시 항만 물류 구역과 폐모텔을 오간 흔적이 남은 출입증." },
-  { id: "c5", loc: "lab", icon: "🧪", title: "약물-물공포증 상관관계", desc: "약물 투여 후 물을 보면 공포 반응을 일으켜 섭취를 거부하게 됨." },
-  { id: "c6", loc: "lab", icon: "📡", title: "중계 신호 로그", desc: "폐모텔 방송 신호가 항만 창고 서버를 거쳐 외부로 전송된 기록." }
+  {
+    id: "c1", loc: "dock", icon: "💧",
+    title: "물가 앞 극단 탈수 시신",
+    desc: "담수와 해수가 인접한 지점에서 발견됨. 외부 열원 노출이 적은데도 심한 탈수·신부전 소견."
+  },
+  {
+    id: "c2", loc: "dock", icon: "🎣",
+    title: "낚시꾼의 낡은 쿨러",
+    desc: "부두 난간 옆에 방치된 아이스박스. 오래된 미끼 냄새 외에 특이 반응 없음."
+  },
+  {
+    id: "c3", loc: "motel", icon: "📹",
+    title: "03:14 AM 라이브 녹화 조각",
+    desc: "방송 끊기기 직전 '내부 키로 중계 우회했지?'라는 한태건 경감의 음성과 발소리 기록."
+  },
+  {
+    id: "c4", loc: "motel", icon: "🪪",
+    title: "박진우 명의 구형 출입증",
+    desc: "3주 전 분실 신고가 접수된 카드. 사건 당일 밤에는 사용 이력이 없다."
+  },
+  {
+    id: "c5", loc: "lab", icon: "🧪",
+    title: "신경계 변형 약물 리포트",
+    desc: "피해자 혈액에서 미량 검출. 강한 갈증과 함께 물 접촉·섭취 시 급성 공포(물공포증)를 유발."
+  },
+  {
+    id: "c6", loc: "lab", icon: "📋",
+    title: "주말 당직 교대표",
+    desc: "분석실 야간 근무자 명단. 일부 시간대 로그가 수기 정정되어 있다."
+  },
+  {
+    id: "c7", loc: "warehouse", icon: "📡",
+    title: "중계 서버 패킷 로그",
+    desc: "폐모텔 라이브 영상이 외부 스트리밍 서버 대신 내부 분석망 인증 토큰을 거쳐 송출된 기록."
+  },
+  {
+    id: "c8", loc: "warehouse", icon: "🔋",
+    title: "방전된 보조 배터리",
+    desc: "창고 구석에서 발견된 일반 시중 제품. 사건 시각과 직접적인 연관성은 낮다."
+  },
+  {
+    id: "c9", loc: "warehouse", icon: "🗝️",
+    title: "서도윤 사번의 복호화 키",
+    desc: "7번 창고 중계 노드와 분석실 약물 반출 로그를 잠금 해제하는 개인 관리자 키."
+  },
+  {
+    id: "c10", loc: "lab", icon: "🧾",
+    title: "유튜버 후원 정산 내역",
+    desc: "어반캠 채널의 최근 수익 내역. 자극적 콘텐츠 유입은 많으나 사건 공모 정황은 없음."
+  }
 ];
 
-const COMBINATIONS = [
-  { a: "c1", b: "c5", id: "con1", icon: "🧠", title: "결론: 의도된 갈증과 물공포증", sub: "약물로 물 섭취를 막아 탈수사로 위장한 수법." },
-  { a: "c3", b: "c6", id: "con2", icon: "📡", title: "결론: 외부 중계 및 은폐 조직", sub: "단순 사고가 아닌 조직적인 신호 조작과 증거 인멸." }
+/* 2단계 조합 시스템:
+   1단계(단서 2개 -> 중간 추론 3종)
+   2단계(중간 추론 2개 -> 핵심 진실 1종) */
+const STAGE1_COMBINATIONS = [
+  {
+    a: "c1", b: "c5",
+    id: "inf_water",
+    icon: "🧠",
+    tag: "1차 추론",
+    title: "추론: 약물 유도 물공포증 탈수사",
+    sub: "변형 약물이 갈증과 물공포증을 일으켜 물가에서도 물을 마시지 못하게 만든 사인 구조."
+  },
+  {
+    a: "c3", b: "c7",
+    id: "inf_relay",
+    icon: "📡",
+    tag: "1차 추론",
+    title: "추론: 내부 인증망 우회 중계",
+    sub: "폐모텔 방송 신호가 단순 사고가 아니라 내부 인증 토큰을 거쳐 의도적으로 우회·송출됨."
+  },
+  {
+    a: "c6", b: "c9",
+    id: "inf_insider",
+    icon: "🕵️",
+    tag: "1차 추론",
+    title: "추론: 분석실 내부자 권한 개입",
+    sub: "수기 정정된 당직 기록과 서도윤 사번 복호화 키가 약물·중계 로그 접근선과 일치."
+  }
 ];
 
+const STAGE2_COMBINATIONS = [
+  {
+    a: "inf_water", b: "inf_relay",
+    id: "truth_method",
+    icon: "⚡",
+    tag: "핵심 진실",
+    title: "진실: 약물 위장살인과 신호 조작의 결합",
+    sub: "갈증·물공포증 약물로 피해자를 탈수사시키고, 중계 우회로 현장 상황을 통제한 범행."
+  },
+  {
+    a: "inf_relay", b: "inf_insider",
+    id: "truth_culprit",
+    icon: "🎯",
+    tag: "결정적 진실",
+    title: "진실: 내부 관리자 서도윤의 이중 관여",
+    sub: "출입증이 분실된 박진우가 아니라, 복호화 키와 분석실 권한을 쥔 서도윤이 핵심 연결고리."
+  }
+];
+
+/* 심문 대상 3명: 겉보기 용의자 2명 + 핵심 단서/추론으로 허점을 찔러야 하는 1명 */
 const SUSPECTS = [
   {
-    id: "s1",
-    name: "유튜버 '어반캠'",
-    role: "최초 신고자",
+    id: "urban",
+    name: "어반캠",
+    role: "폐가 탐험 유튜버 · 최초 신고자",
     icon: "🎥",
-    base: "저는 폐가 찍으려다 우연히 발견했을 뿐이에요. 진짜 아무것도 모릅니다!",
-    clues: {
-      c3: "어... 방송 끊기기 직전에 한 분이 '서버는 항만에 있다'고 말하긴 했어요.",
-      c6: "제 영상이 부두 쪽 서버를 거쳤다고요? 저는 중계 설정 건드린 적 없어요!"
+    base: "저는 3시 넘어서 폐모텔 갔다가 쓰러진 분 보고 바로 신고했어요! 방송 끄지도 못했다고요.",
+    replies: {
+      c3: "어? 그 목소리... 저는 그때 계단 내려오던 중이라 제 목소리가 아니에요.",
+      c7: "내부 인증망이요? 저는 그냥 스마트폰 앱으로 라이브만 켰을 뿐이에요.",
+      c10: "후원 내역까지 보셨네요... 조회수 욕심은 있었지만 사람을 해칠 일은 없어요."
     }
   },
   {
-    id: "s2",
-    name: "박진우 과장",
-    role: "항만 물류 관리책",
+    id: "park",
+    name: "박진우",
+    role: "항만 물류 관리책 · 출입증 분실자",
     icon: "🧥",
-    base: "한태건 경감님이 왜 폐모텔에 갔는지는 나도 모릅니다. 내 구역은 부두뿐이에요.",
-    clues: {
-      c4: "그 출입증... 분실 신고가 늦긴 했죠. 하지만 그걸로 사람을 해치진 않았어요.",
-      c2: "약물 얘기는 꺼내지도 마세요. 그 약을 누가 유통했는지 알면 다들 위험해집니다."
+    base: "내 출입증이 거기서 나왔다고요? 3주 전에 잃어버렸다고 보고했잖아요! 난 물가 사건이랑 상관없어요.",
+    replies: {
+      c4: "분실 신고가 늦은 건 제 실수 맞아요. 하지만 그날 밤 창고 구역은 다른 사람이 출입했어요.",
+      c9: "서도윤 씨 키가 거기서 나왔다고요? 그 사람은 분석실 쪽이라 부두 창고는 원래 제 소관이 아니었는데...",
+      inf_insider: "아... 이제 알겠어요. 제 분실 출입증을 방패로 삼고 실제 키는 서도윤 씨가 썼던 거군요."
     }
-  }
-];
-
-const QUIZZES = [
-  {
-    q: "1. 물가에서 발견된 피해자들이 극심한 탈수로 숨진 핵심 원인은 무엇인가?",
-    opts: ["바닷물 염분 중독", "약물로 인한 갈증과 물공포증", "단순 등산 조난"],
-    ans: 1,
-    fb: "정답입니다. 변형 약물이 갈증과 물공포증을 유발해 물가에서도 물을 마시지 못하게 만들었습니다."
   },
   {
-    q: "2. 폐모텔 라이브 신호가 향한 실제 배후 연결고리는 어디와 이어져 있는가?",
-    opts: ["해담만 부두 물류 서버", "시립 도서관", "외곽 고속도로 휴게소"],
-    ans: 0,
-    fb: "정답입니다. 중계 로그와 출입증 기록이 해담만 부두 측을 가리키고 있습니다."
-  },
-  {
-    q: "3. 한태린 경장이 사건의 진실에 도달하기 위해 반드시 밝혀낸 것은?",
-    opts: ["단순 실종 처리", "약물 유통과 신호 조작의 공모", "목격자 증언 철회"],
-    ans: 1,
-    fb: "정답입니다. 탈수사 위장 약물과 신호 은폐가 하나의 사건으로 맞물려 있습니다."
+    id: "seodoyun",
+    name: "서도윤",
+    role: "시립 분석실 수석 분석관 · 로그 관리자",
+    icon: "🩺",
+    base: "부검·독극물 데이터는 절차대로 처리했습니다. 한태건 경감님 건은 안타깝지만 저는 분석실 업무만 했습니다.",
+    replies: {
+      c5: "그 약물 성분이 희귀하긴 하죠. 하지만 분석실에 들어온 시료는 익명 코드라 누가 썼는진 모릅니다.",
+      c7: "내부 인증망 우회라니... 그건 보안팀이나 시스템 키를 가진 사람만 만질 수 있는 영역 아닌가요?",
+      c9: "제 사번 복호화 키를 어떻게 찾으셨죠? ...그 키는 분실된 적이 없습니다. 누군가 제 계정을 도용한 겁니다.",
+      inf_insider: "(잠시 침묵하다 시선을 피하며) 당직표 정정 건은... 실수가 아니라 데이터 정합성을 맞추려던 것뿐입니다.",
+      truth_culprit: "(표정이 굳어지며) ...한태건 경감이 그 우회 경로를 눈치챘다는 걸, 당신이 어떻게 안 거죠?"
+    }
   }
 ];
 
 const DOSSIERS = [
-  { icon: "🕵️‍♀️", name: "한태린", tag: "강력반 형사 · 주인공", info: "사망한 한태건 경감의 동생. 집요하게 사건의 단서를 추적한다." },
-  { icon: "🎥", name: "어반캠", tag: "폐가 탐험 유튜버", info: "03:17 AM 최초 신고자. 라이브 방송 중 이상 상황을 목격했다." },
-  { icon: "🧥", name: "박진우", tag: "항만 물류 관리책", info: "부두 출입 기록과 약물 유통 경로에 연결된 인물." }
+  {
+    icon: "🕵️‍♀️",
+    name: "한태린",
+    tag: "강력반 형사",
+    info: "사망한 한태건 경감의 동생. 단서 간의 모순과 기록의 빈틈을 추적한다."
+  },
+  {
+    icon: "🎥",
+    name: "어반캠",
+    tag: "최초 신고자",
+    info: "폐모텔 라이브 방송 중 이상 상황을 신고한 유튜버. 자극적인 방송 성향 탓에 의심을 받았다."
+  },
+  {
+    icon: "🧥",
+    name: "박진우",
+    tag: "항만 물류 관리책",
+    info: "분실된 구형 출입증 때문에 초기 용의선상에 올랐으나 당일 동선과 권한에 의문이 남는다."
+  },
+  {
+    icon: "🩺",
+    name: "서도윤",
+    tag: "시립 분석실 수석 분석관",
+    info: "약물 분석 및 내부 시스템 접근 권한을 가진 인물. 차분한 태도 뒤에 감춘 기록이 있다."
+  }
+];
+
+/* 최종 추리 4단계:
+   1. 진범 지목 (서도윤)
+   2. 사망 원인 메커니즘 (갈증 + 물공포증 유도 약물)
+   3. 은폐·중계 거점 (항만 7번 창고 & 분석실 인증 로그)
+   4. 결정적 물증 (서도윤 사번 복호화 키) */
+const QUIZZES = [
+  {
+    tag: "추리 1/4 · 범인 특정",
+    q: "출입증 분실자나 유튜버의 배후에서 약물 분석·내부 우회 중계와 맞물리는 핵심 인물은 누구인가?",
+    opts: [
+      { label: "어반캠 (폐가 탐험 유튜버)", correct: false },
+      { label: "박진우 (항만 물류 관리책)", correct: false },
+      { label: "서도윤 (시립 분석실 수석 분석관)", correct: true }
+    ],
+    okFb: "정답입니다. 분석실 권한과 중계 우회 기록이 맞물리는 지점은 서도윤입니다.",
+    noFb: "다시 생각해 보세요. 겉으로 드러난 용의자보다 시스템·분석 기록의 접점을 추적해야 합니다."
+  },
+  {
+    tag: "추리 2/4 · 사인 메커니즘",
+    q: "피해자들이 물가 바로 앞에서도 극심한 탈수로 사망한 직접적 메커니즘은 무엇인가?",
+    opts: [
+      { label: "고의적인 염분 강제 섭취", correct: false },
+      { label: "변형 약물로 인한 갈증 증폭 및 물공포증 유발", correct: true },
+      { label: "저체온증으로 인한 수분 손실", correct: false }
+    ],
+    okFb: "정답입니다. 갈증과 물공포증을 유발하는 약물 탓에 물가에서도 물을 섭취하지 못했습니다.",
+    noFb: "부검 소견과 약물 리포트를 떠올려 보세요. 물이 있음에도 거부하게 만든 원인이 핵심입니다."
+  },
+  {
+    tag: "추리 3/4 · 중계 및 은폐 경로",
+    q: "폐모텔 라이브 신호와 사건 기록이 숨겨져 있던 주요 경로·거점은 어디인가?",
+    opts: [
+      { label: "해담만 7번 창고 중계 노드와 분석실 내부 인증 로그", correct: true },
+      { label: "시립 도서관 열람실 단말기", correct: false },
+      { label: "외곽 고속도로 CCTV 관제실", correct: false }
+    ],
+    okFb: "정답입니다. 7번 창고의 중계 패킷과 분석실 기록이 사건을 은폐하던 통로였습니다.",
+    noFb: "녹화 조각과 중계 패킷 로그가 가리킨 위치를 다시 확인하세요."
+  },
+  {
+    tag: "추리 4/4 · 결정적 물증",
+    q: "서도윤의 개입과 기록 조작을 가장 직접적으로 뒷받침하는 결정적 단서는 무엇인가?",
+    opts: [
+      { label: "낚시꾼의 낡은 쿨러", correct: false },
+      { label: "방전된 보조 배터리", correct: false },
+      { label: "서도윤 사번의 복호화 키", correct: true }
+    ],
+    okFb: "정답입니다. 서도윤 사번의 복호화 키가 중계 노드와 기록 접근의 결정적 증거입니다.",
+    noFb: "교란 단서(쿨러, 보조 배터리 등)를 걸러내고 핵심 권한 키를 찾으세요."
+  }
 ];
 
 const state = {
@@ -171,11 +349,12 @@ const state = {
   boardMode: "link",
   selectedCards: [],
   links: [],
-  conclusions: [],
-  activeSuspect: "s1",
+  inferences: [],
+  activeSuspect: "urban",
   interrogateLog: [],
   quizIndex: 0,
-  quizSolved: 0
+  quizSolved: 0,
+  trust: 100
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -185,7 +364,31 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.add("show");
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => el.classList.remove("show"), 2200);
+  showToast._t = setTimeout(() => el.classList.remove("show"), 2500);
+}
+
+function applyTrustPenalty(amount, reason) {
+  state.trust = Math.max(0, state.trust - amount);
+  AudioSys.sfx("wrong");
+  updateTrustBadges();
+  if (state.trust <= 0) {
+    showToast("수사 신뢰도가 0%가 되어 수사가 중단되었습니다.");
+    setTimeout(() => {
+      $("#exit-msg").textContent = "수사 신뢰도가 한계에 도달해 현장에서 철수했습니다. 다시 도전해 보세요.";
+      showScreen("exit");
+    }, 900);
+    return;
+  }
+  showToast(`${reason} (신뢰도 -${amount}%, 현재 ${state.trust}%)`);
+}
+
+function updateTrustBadges() {
+  const cls = state.trust <= 30 ? "danger" : state.trust <= 60 ? "warn" : "";
+  document.querySelectorAll(".trust-badge").forEach((el) => {
+    el.textContent = `신뢰도 ${state.trust}%`;
+    el.classList.remove("warn", "danger");
+    if (cls) el.classList.add(cls);
+  });
 }
 
 function showScreen(id) {
@@ -193,6 +396,7 @@ function showScreen(id) {
   const target = $("#screen-" + id);
   if (target) target.classList.add("active");
   state.screen = id;
+  updateTrustBadges();
   if (id === "map") renderMap();
   if (id === "location") renderLocation(state.currentLoc);
   if (id === "board") renderBoard();
@@ -230,11 +434,12 @@ function resetState() {
   state.boardMode = "link";
   state.selectedCards = [];
   state.links = [];
-  state.conclusions = [];
-  state.activeSuspect = "s1";
+  state.inferences = [];
+  state.activeSuspect = "urban";
   state.interrogateLog = [];
   state.quizIndex = 0;
   state.quizSolved = 0;
+  state.trust = 100;
 }
 
 function renderStory() {
@@ -247,37 +452,44 @@ function renderStory() {
   $("#story-chapter").textContent = "PROLOGUE · 03:17 AM";
   $("#story-step").textContent = `${state.storyIndex + 1} / ${total}`;
   const box = $("#story-text");
-  const div = document.createElement("div");
-  div.className = `story-line ${line.type || ""}`;
-  div.innerHTML = `<span class="who">${line.who}</span><span class="text">${line.text}</span>`;
-  box.innerHTML = "";
-  box.appendChild(div);
+  box.innerHTML = `<div class="story-line ${line.type || ""}"><span class="who">${line.who}</span><span class="text">${line.text}</span></div>`;
 }
 
 function updateSignalMeter() {
-  const pct = Math.min(100, Math.round((state.foundClues.length / CLUES.length) * 100));
+  const maxScore = CLUES.length + STAGE1_COMBINATIONS.length + STAGE2_COMBINATIONS.length;
+  const currentScore = state.foundClues.length + state.inferences.length;
+  const pct = Math.min(100, Math.round((currentScore / maxScore) * 100));
   $("#signal-fill").style.width = pct + "%";
   $("#signal-pct").textContent = pct + "%";
   $("#map-progress").textContent = `단서 ${state.foundClues.length} / ${CLUES.length}`;
 }
 
+/* 구역 2개 이상 단서 수집 시 순차 개방 */
 function checkUnlockLocations() {
-  const dockClues = CLUES.filter((c) => c.loc === "dock").map((c) => c.id);
-  const motelClues = CLUES.filter((c) => c.loc === "motel").map((c) => c.id);
-  if (dockClues.every((id) => state.foundClues.includes(id)) && !state.unlockedLocs.includes("motel")) {
+  const dockFound = CLUES.filter((c) => c.loc === "dock" && state.foundClues.includes(c.id)).length;
+  const motelFound = CLUES.filter((c) => c.loc === "motel" && state.foundClues.includes(c.id)).length;
+  const labFound = CLUES.filter((c) => c.loc === "lab" && state.foundClues.includes(c.id)).length;
+
+  if (dockFound >= 2 && !state.unlockedLocs.includes("motel")) {
     state.unlockedLocs.push("motel");
-    showToast("새 조사 구역 [외곽 폐모텔]이 열렸습니다.");
+    showToast("[외곽 폐모텔] 구역이 개방되었습니다.");
   }
-  if (motelClues.every((id) => state.foundClues.includes(id)) && !state.unlockedLocs.includes("lab")) {
+  if (motelFound >= 2 && !state.unlockedLocs.includes("lab")) {
     state.unlockedLocs.push("lab");
-    showToast("새 조사 구역 [시립 분석실]이 열렸습니다.");
+    showToast("[시립 분석실] 구역이 개방되었습니다.");
+  }
+  if (labFound >= 2 && !state.unlockedLocs.includes("warehouse")) {
+    state.unlockedLocs.push("warehouse");
+    showToast("[항만 7번 창고] 구역이 개방되었습니다.");
   }
 }
 
 function renderMap() {
   updateSignalMeter();
+  updateTrustBadges();
   const wrap = $("#map-locations");
   wrap.innerHTML = "";
+
   LOCATIONS.forEach((loc) => {
     const unlocked = state.unlockedLocs.includes(loc.id);
     const locClues = CLUES.filter((c) => c.loc === loc.id);
@@ -296,7 +508,7 @@ function renderMap() {
     pin.addEventListener("click", () => {
       AudioSys.sfx("click");
       if (!unlocked) {
-        showToast("이전 구역의 단서를 먼저 모두 수집하세요.");
+        showToast("이전 구역에서 단서를 2개 이상 수집해야 열립니다.");
         return;
       }
       state.currentLoc = loc.id;
@@ -306,16 +518,16 @@ function renderMap() {
   });
 
   const body = $("#case-file-body");
-  if (state.foundClues.length === 0) {
-    body.innerHTML = "<p>열린 장소를 선택해 단서를 수집하세요.</p>";
-  } else {
-    body.innerHTML = state.foundClues
-      .map((id) => {
-        const c = CLUES.find((x) => x.id === id);
-        return `<div>• <b>${c.title}</b></div>`;
-      })
-      .join("");
-  }
+  const listHtml =
+    state.foundClues.length === 0
+      ? "<p>아직 확보한 단서가 없습니다.</p>"
+      : state.foundClues
+          .map((id) => {
+            const c = CLUES.find((x) => x.id === id);
+            return `<div>• <b>${c.title}</b></div>`;
+          })
+          .join("");
+  body.innerHTML = `${listHtml}<div class="case-file-note">추론 ${state.inferences.length}건 확보 · 교란 단서를 구분하세요.</div>`;
 }
 
 function renderLocation(locId) {
@@ -337,13 +549,13 @@ function renderLocation(locId) {
       <div class="clue-icon">${c.icon}</div>
       <div class="clue-title">${c.title}</div>
       <div class="clue-desc">${c.desc}</div>
-      <div class="clue-status">${isFound ? "✓ 수집 완료" : "클릭하여 단서 수집"}</div>
+      <div class="clue-status">${isFound ? "✓ 확보 완료" : "클릭하여 조사"}</div>
     `;
     if (!isFound) {
       card.addEventListener("click", () => {
         state.foundClues.push(c.id);
         AudioSys.sfx("collect");
-        showToast(`단서 획득: ${c.title}`);
+        showToast(`단서 확보: ${c.title}`);
         checkUnlockLocations();
         updateSignalMeter();
         renderLocation(loc.id);
@@ -353,94 +565,117 @@ function renderLocation(locId) {
   });
 }
 
-function renderBoard() {
-  const availableClues = CLUES.filter((c) => state.foundClues.includes(c.id));
-  const availableCons = COMBINATIONS.filter((x) => state.conclusions.includes(x.id));
+function getAllAvailableCards() {
+  const clueCards = CLUES.filter((c) => state.foundClues.includes(c.id)).map((c) => ({
+    id: c.id,
+    tag: "단서",
+    icon: c.icon,
+    title: c.title,
+    sub: c.desc,
+    kind: "clue"
+  }));
 
-  $("#board-count").textContent = `단서 ${availableClues.length} · 결론 ${availableCons.length}`;
+  const stage1Cards = STAGE1_COMBINATIONS.filter((x) => state.inferences.includes(x.id)).map((x) => ({
+    id: x.id,
+    tag: x.tag,
+    icon: x.icon,
+    title: x.title,
+    sub: x.sub,
+    kind: "stage1"
+  }));
+
+  const stage2Cards = STAGE2_COMBINATIONS.filter((x) => state.inferences.includes(x.id)).map((x) => ({
+    id: x.id,
+    tag: x.tag,
+    icon: x.icon,
+    title: x.title,
+    sub: x.sub,
+    kind: "truth"
+  }));
+
+  return [...clueCards, ...stage1Cards, ...stage2Cards];
+}
+
+function renderBoard() {
+  const allCards = getAllAvailableCards();
+  $("#board-count").textContent = `단서 ${state.foundClues.length} · 추론 ${state.inferences.length}`;
   $("#btn-mode-link").classList.toggle("active", state.boardMode === "link");
   $("#btn-mode-combine").classList.toggle("active", state.boardMode === "combine");
   $("#board-status").textContent =
     state.boardMode === "link"
-      ? "카드 두 개를 선택해 연결하세요."
-      : "조합할 단서 카드 두 개를 선택하세요.";
+      ? "두 카드를 선택해 연결 기록을 남기세요."
+      : "두 카드를 선택한 뒤 [조합 실행]을 누르세요. (1차 추론끼리 조합 가능)";
 
   const grid = $("#board-cards");
   grid.innerHTML = "";
 
-  const allCards = [
-    ...availableClues.map((c) => ({ id: c.id, icon: c.icon, title: c.title, sub: c.desc, isCon: false })),
-    ...availableCons.map((x) => ({ id: x.id, icon: x.icon, title: x.title, sub: x.sub, isCon: true }))
-  ];
-
   if (allCards.length === 0) {
-    grid.innerHTML = "<p style='color:var(--dim);font-size:14px'>아직 수집한 단서가 없습니다. 지도에서 장소를 조사해 보세요.</p>";
+    grid.innerHTML = "<p style='color:var(--dim);font-size:14px'>수집한 단서가 없습니다. 현장을 조사하세요.</p>";
   }
 
-  allCards.forEach((cardData) => {
-    const selected = state.selectedCards.includes(cardData.id);
+  allCards.forEach((card) => {
+    const selected = state.selectedCards.includes(card.id);
     const el = document.createElement("div");
-    el.className = `board-card ${selected ? "selected" : ""} ${cardData.isCon ? "conclusion" : ""}`;
+    el.className = `board-card ${selected ? "selected" : ""} ${
+      card.kind === "stage1" ? "conclusion" : card.kind === "truth" ? "truth" : ""
+    }`;
     el.innerHTML = `
-      <div class="bc-icon">${cardData.icon}</div>
-      <div class="bc-title">${cardData.title}</div>
-      <div class="bc-sub">${cardData.sub}</div>
+      <div class="bc-tag">${card.tag}</div>
+      <div class="bc-icon">${card.icon}</div>
+      <div class="bc-title">${card.title}</div>
+      <div class="bc-sub">${card.sub}</div>
     `;
     el.addEventListener("click", () => {
       AudioSys.sfx("click");
-      if (state.selectedCards.includes(cardData.id)) {
-        state.selectedCards = state.selectedCards.filter((x) => x !== cardData.id);
+      if (state.selectedCards.includes(card.id)) {
+        state.selectedCards = state.selectedCards.filter((x) => x !== card.id);
       } else {
-        state.selectedCards.push(cardData.id);
+        state.selectedCards.push(card.id);
         if (state.selectedCards.length > 2) state.selectedCards.shift();
+      }
+
+      if (state.boardMode === "link" && state.selectedCards.length === 2) {
+        const [a, b] = state.selectedCards;
+        const pair = [a, b].sort().join("--");
+        if (!state.links.includes(pair)) {
+          state.links.push(pair);
+          AudioSys.sfx("collect");
+          showToast("두 항목을 연결 기록에 추가했습니다.");
+        }
+        state.selectedCards = [];
       }
       renderBoard();
     });
     grid.appendChild(el);
   });
 
-  const combineBtn = $("#btn-combine");
-  if (state.boardMode === "combine" && state.selectedCards.length === 2) {
-    combineBtn.style.display = "inline-block";
-  } else {
-    combineBtn.style.display = "none";
-  }
-
-  if (state.boardMode === "link" && state.selectedCards.length === 2) {
-    const [a, b] = state.selectedCards;
-    const pair = [a, b].sort().join("--");
-    if (!state.links.includes(pair)) {
-      state.links.push(pair);
-      AudioSys.sfx("collect");
-      showToast("두 단서를 연결했습니다.");
-    }
-    state.selectedCards = [];
-    renderBoard();
-    return;
-  }
-
-  $("#links-summary").textContent = `연결된 단서: ${state.links.length}건`;
+  $("#btn-combine").style.display =
+    state.boardMode === "combine" && state.selectedCards.length === 2 ? "inline-block" : "none";
+  $("#links-summary").textContent = `연결 기록: ${state.links.length}건`;
+  updateSignalMeter();
 }
 
 function doCombine() {
   if (state.selectedCards.length !== 2) return;
   const [x, y] = state.selectedCards;
-  const match = COMBINATIONS.find(
-    (c) => (c.a === x && c.b === y) || (c.a === y && c.b === x)
-  );
+  const pool = [...STAGE1_COMBINATIONS, ...STAGE2_COMBINATIONS];
+  const match = pool.find((c) => (c.a === x && c.b === y) || (c.a === y && c.b === x));
+
+  state.selectedCards = [];
+
   if (!match) {
-    AudioSys.sfx("wrong");
-    $("#combine-result").textContent = "이 두 단서로는 새로운 결론이 도출되지 않습니다.";
-    showToast("다른 단서 조합을 시도해 보세요.");
+    renderBoard();
+    applyTrustPenalty(10, "연관성이 부족한 조합입니다");
+    $("#combine-result").textContent = "유효한 추론 조합이 아닙니다. 단서의 출처와 성격을 다시 확인하세요.";
     return;
   }
-  if (!state.conclusions.includes(match.id)) {
-    state.conclusions.push(match.id);
+
+  if (!state.inferences.includes(match.id)) {
+    state.inferences.push(match.id);
     AudioSys.sfx("success");
-    showToast(`새 결론 도출: ${match.title}`);
+    showToast(`${match.tag} 도출: ${match.title}`);
   }
   $("#combine-result").textContent = `${match.title} — ${match.sub}`;
-  state.selectedCards = [];
   renderBoard();
 }
 
@@ -473,23 +708,35 @@ function renderInterrogate() {
 
   const evBox = $("#present-evidence");
   evBox.innerHTML = "";
-  if (state.foundClues.length === 0) {
-    evBox.innerHTML = "<span>제시할 단서가 없습니다. 현장을 조사하세요.</span>";
+  const cards = getAllAvailableCards();
+
+  if (cards.length === 0) {
+    evBox.innerHTML = "<span>제시할 단서나 추론이 없습니다.</span>";
   } else {
-    state.foundClues.forEach((cid) => {
-      const c = CLUES.find((x) => x.id === cid);
+    cards.forEach((card) => {
       const chip = document.createElement("button");
-      chip.className = "ev-chip";
-      chip.textContent = `${c.icon} ${c.title}`;
+      chip.className = `ev-chip ${card.kind !== "clue" ? "con-chip" : ""}`;
+      chip.textContent = `[${card.tag}] ${card.title}`;
       chip.addEventListener("click", () => {
-        const reply = sus.clues[cid] || "그 단서에 대해서는 아는 바가 없습니다.";
-        AudioSys.sfx("click");
-        $("#interrogate-dialog").innerHTML = `
-          <div class="dialog-name">${sus.name} (증거 제시 반응)</div>
-          <div class="dialog-text">"${reply}"</div>
-        `;
-        state.interrogateLog.unshift(`<b>[${sus.name}]</b> 증거 [${c.title}] 제시 → "${reply}"`);
-        renderLog();
+        const hitReply = sus.replies[card.id];
+        if (hitReply) {
+          AudioSys.sfx("collect");
+          $("#interrogate-dialog").innerHTML = `
+            <div class="dialog-name">${sus.name} · 압박 반응</div>
+            <div class="dialog-text">"${hitReply}"</div>
+          `;
+          state.interrogateLog.unshift(`<b>[${sus.name}]</b> [${card.title}] 제시 → "${hitReply}"`);
+          renderLog();
+        } else {
+          const fallback = "그 자료는 제 진술을 흔들 만한 직접적 근거가 아닙니다.";
+          $("#interrogate-dialog").innerHTML = `
+            <div class="dialog-name">${sus.name} · 반박</div>
+            <div class="dialog-text">"${fallback}"</div>
+          `;
+          state.interrogateLog.unshift(`<b>[${sus.name}]</b> [${card.title}] 제시 → 반박됨`);
+          renderLog();
+          applyTrustPenalty(8, "핵심을 빗나간 증거 제시");
+        }
       });
       evBox.appendChild(chip);
     });
@@ -505,7 +752,7 @@ function renderLog() {
 
 function renderQuiz() {
   const q = QUIZZES[state.quizIndex];
-  $("#quiz-progress").textContent = `${state.quizIndex + 1} / ${QUIZZES.length}`;
+  $("#quiz-progress").textContent = `${Math.min(state.quizIndex + 1, QUIZZES.length)} / ${QUIZZES.length}`;
   const area = $("#quiz-area");
   if (!q) {
     showScreen("ending");
@@ -514,9 +761,15 @@ function renderQuiz() {
 
   area.innerHTML = `
     <div class="quiz-card">
+      <div class="quiz-hint-tag">${q.tag}</div>
       <div class="quiz-q">${q.q}</div>
       <div class="quiz-options">
-        ${q.opts.map((opt, idx) => `<button class="quiz-opt" data-opt="${idx}">${opt}</button>`).join("")}
+        ${q.opts
+          .map(
+            (opt, idx) =>
+              `<button class="quiz-opt" data-opt="${idx}">${opt.label}</button>`
+          )
+          .join("")}
       </div>
       <div id="quiz-fb" class="quiz-fb"></div>
     </div>
@@ -525,33 +778,51 @@ function renderQuiz() {
   area.querySelectorAll(".quiz-opt").forEach((btn) => {
     btn.addEventListener("click", () => {
       const idx = Number(btn.dataset.opt);
+      const chosen = q.opts[idx];
       const fb = $("#quiz-fb");
       area.querySelectorAll(".quiz-opt").forEach((b) => (b.disabled = true));
-      if (idx === q.ans) {
+
+      if (chosen.correct) {
         btn.classList.add("correct");
         fb.className = "quiz-fb ok";
-        fb.textContent = q.fb;
+        fb.textContent = q.okFb;
         state.quizSolved += 1;
         AudioSys.sfx("success");
+        setTimeout(() => {
+          state.quizIndex += 1;
+          renderQuiz();
+        }, 1250);
       } else {
         btn.classList.add("wrong");
         fb.className = "quiz-fb no";
-        fb.textContent = "추리가 맞지 않습니다. 단서와 증거 보드를 다시 떠올려 보세요.";
-        AudioSys.sfx("wrong");
+        fb.textContent = q.noFb;
+        applyTrustPenalty(15, "추리 판단 오류");
+        setTimeout(() => {
+          if (state.trust > 0) {
+            area.querySelectorAll(".quiz-opt").forEach((b) => {
+              b.disabled = false;
+              b.classList.remove("wrong");
+            });
+            fb.textContent = "";
+          }
+        }, 1200);
       }
-      setTimeout(() => {
-        state.quizIndex += 1;
-        renderQuiz();
-      }, 1350);
     });
   });
 }
 
 function renderEnding() {
+  const perfect = state.quizSolved === QUIZZES.length && state.trust >= 50;
+  $("#ending-tag").textContent = perfect ? "TRUE VERDICT · 진상 규명" : "CASE CLOSED · 수사 종결";
+  $("#ending-heading").textContent = perfect ? "SIGNAL DECODED" : "DEAD SIGNAL";
   $("#ending-text").innerHTML = `
-    <p>해담시 물가 연쇄 탈수 사망 사건과 한태건 경감의 죽음은 변형 약물로 인한 갈증·물공포증 유도, 그리고 해담만 부두 물류 서버를 통한 신호 조작과 연결되어 있었습니다.</p>
-    <p>수집한 단서 ${state.foundClues.length}개, 도출한 결론 ${state.conclusions.length}개, 최종 추리 정답 ${state.quizSolved}/${QUIZZES.length}건을 바탕으로 사건의 실체가 드러났습니다.</p>
-    <p>끊겼던 신호는 끝내 진실을 향해 이어졌습니다.</p>
+    <p>사건의 배후와 구조를 끝까지 추적한 결과, 표면적 용의선 뒤에 감춰졌던 <b>${SECRET_CASE_CONFIG.drugMechanism}</b> 수법과 <b>${SECRET_CASE_CONFIG.relayHub}</b>의 연결고리가 드러났습니다.</p>
+    <p>최종 추리 정답: <b>${state.quizSolved} / ${QUIZZES.length}</b> · 확보 단서: <b>${state.foundClues.length} / ${CLUES.length}</b> · 도출 추론: <b>${state.inferences.length}건</b> · 잔여 신뢰도: <b>${state.trust}%</b>.</p>
+    <p>${
+      perfect
+        ? "모든 핵심 추리를 정확히 관통해 사건의 실체와 책임 소재를 명확히 확정했습니다."
+        : "사건의 큰 줄기는 밝혀냈으나, 일부 검증 과정에서의 흔적이 기록으로 남았습니다."
+    }</p>
   `;
 }
 
@@ -624,15 +895,6 @@ document.addEventListener("click", (e) => {
       state.quizSolved = 0;
       showScreen("quiz");
       break;
-    case "open-dossier":
-      openDossier();
-      break;
-    case "close-dossier":
-      $("#modal-dossier").classList.remove("open");
-      break;
-    case "to-title":
-      showScreen("title");
-      break;
     case "mode-link":
       state.boardMode = "link";
       state.selectedCards = [];
@@ -643,8 +905,21 @@ document.addEventListener("click", (e) => {
       state.selectedCards = [];
       renderBoard();
       break;
+    case "clear-selection":
+      state.selectedCards = [];
+      renderBoard();
+      break;
     case "do-combine":
       doCombine();
+      break;
+    case "open-dossier":
+      openDossier();
+      break;
+    case "close-dossier":
+      $("#modal-dossier").classList.remove("open");
+      break;
+    case "to-title":
+      showScreen("title");
       break;
     case "open-exit":
       $("#modal-exit").classList.add("open");
@@ -688,3 +963,4 @@ document.addEventListener("keydown", (e) => {
 });
 
 updateSignalMeter();
+updateTrustBadges();
