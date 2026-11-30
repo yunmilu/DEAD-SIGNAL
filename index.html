@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DEAD SIGNAL — 추리 수사 게임</title>
+  <title>DEAD SIGNAL — 고난도 추리 수사 게임</title>
   <link rel="icon" type="image/png" href="./icon-192.PNG" />
   <link rel="apple-touch-icon" href="./icon-192.PNG" />
   <link rel="stylesheet" href="./style.css" />
@@ -14,15 +14,16 @@
     <section id="screen-title" class="screen active">
       <div class="noise"></div>
       <div class="title-wrap">
-        <div class="signal-badge">● REC · 해담시 경찰청 강력반</div>
+        <img src="./icon-192.PNG" alt="DEAD SIGNAL 로고" class="game-logo" />
+        <div class="signal-badge">● REC · 해담시 경찰청 강력반 · HARD MODE</div>
         <h1 class="game-title" data-text="DEAD SIGNAL">DEAD SIGNAL</h1>
         <p class="subtitle">죽은 자의 신호는 끊기지 않는다</p>
         <div class="title-menu">
           <button class="btn primary" data-action="new-game">수사 시작</button>
           <button class="btn" data-action="continue" id="btn-continue">이어서 수사</button>
-          <button class="btn ghost" data-action="howto">조작 안내</button>
+          <button class="btn ghost" data-action="howto">조작 및 규칙</button>
         </div>
-        <p class="hint">클릭 또는 엔터로 진행 · 사운드 지원</p>
+        <p class="hint">단서 교차 검증 필수 · 오답/잘못된 증거 제시는 수사 신뢰도를 깎습니다</p>
       </div>
       <button id="sound-toggle" class="sound-btn" title="사운드 켜기/끄기">🔊</button>
     </section>
@@ -52,9 +53,10 @@
       <header class="hud">
         <div class="hud-left">
           <span class="hud-title">수사 지도 · 해담시</span>
-          <span class="hud-sub" id="map-progress">단서 0 / 6</span>
+          <span class="hud-sub" id="map-progress">단서 0 / 10</span>
+          <span class="hud-sub trust-badge" id="map-trust">신뢰도 100%</span>
           <div class="signal-meter">
-            <span>신호</span>
+            <span>진상 접근</span>
             <div class="sig-bar"><i id="signal-fill"></i></div>
             <span id="signal-pct">0%</span>
           </div>
@@ -62,7 +64,7 @@
         <div class="hud-right">
           <button class="btn tiny" data-action="go-board">📋 증거 보드</button>
           <button class="btn tiny" data-action="go-interrogate">🎤 심문</button>
-          <button class="btn tiny" data-action="go-quiz">🧠 추리</button>
+          <button class="btn tiny" data-action="go-quiz">🧠 최종 추리</button>
           <button class="btn tiny" data-action="open-dossier">👥 인물</button>
           <button class="btn tiny ghost" data-action="to-title">⏻</button>
           <button class="btn tiny exit" data-action="open-exit">🚪 나가기</button>
@@ -82,10 +84,8 @@
         <div id="map-locations"></div>
       </div>
       <aside class="case-file">
-        <div class="case-file-head">CASE FILE #DS-0617</div>
-        <div class="case-file-body" id="case-file-body">
-          <p>열린 장소를 선택해 단서를 수집하세요.</p>
-        </div>
+        <div class="case-file-head">CASE FILE #DS-0617 · 브리핑</div>
+        <div class="case-file-body" id="case-file-body"></div>
       </aside>
     </section>
 
@@ -95,6 +95,7 @@
         <button class="btn tiny" data-action="go-map">◀ 지도로</button>
         <span class="hud-title" id="loc-name">장소</span>
         <span class="hud-sub" id="loc-count">0 / 0</span>
+        <span class="hud-sub trust-badge" id="loc-trust">신뢰도 100%</span>
         <button class="btn tiny exit" data-action="open-exit">🚪 나가기</button>
       </header>
       <div class="location-scene">
@@ -107,14 +108,16 @@
     <section id="screen-board" class="screen">
       <header class="hud">
         <button class="btn tiny" data-action="go-map">◀ 지도로</button>
-        <span class="hud-title">증거 보드 · 연결 및 조합</span>
-        <span class="hud-sub" id="board-count">단서 0 · 결론 0</span>
+        <span class="hud-title">증거 보드 · 2단계 추론 조합</span>
+        <span class="hud-sub" id="board-count">단서 0 · 추론 0</span>
+        <span class="hud-sub trust-badge" id="board-trust">신뢰도 100%</span>
         <button class="btn tiny exit" data-action="open-exit">🚪 나가기</button>
       </header>
       <div class="board-toolbar">
-        <button class="btn small active" id="btn-mode-link" data-action="mode-link">🔗 연결 모드</button>
-        <button class="btn small" id="btn-mode-combine" data-action="mode-combine">🧪 조합 모드</button>
-        <span class="board-status" id="board-status">카드 두 개를 클릭해 연결하세요.</span>
+        <button class="btn small active" id="btn-mode-link" data-action="mode-link">🔗 연결 기록</button>
+        <button class="btn small" id="btn-mode-combine" data-action="mode-combine">🧪 증거 조합</button>
+        <button class="btn small ghost" data-action="clear-selection">선택 해제</button>
+        <span class="board-status" id="board-status">두 카드를 선택해 연결하거나 조합하세요.</span>
       </div>
       <div class="board-canvas">
         <div class="board-grid" id="board-cards"></div>
@@ -132,8 +135,8 @@
     <section id="screen-interrogate" class="screen">
       <header class="hud">
         <button class="btn tiny" data-action="go-map">◀ 지도로</button>
-        <span class="hud-title">심문실 · 증거 제시</span>
-        <span class="hud-sub">대상 선택 후 증거 제시</span>
+        <span class="hud-title">심문실 · 모순 대조 및 증거 제시</span>
+        <span class="hud-sub trust-badge" id="int-trust">신뢰도 100%</span>
         <button class="btn tiny exit" data-action="open-exit">🚪 나가기</button>
       </header>
       <div class="interrogate-layout">
@@ -141,10 +144,10 @@
         <div class="interrogate-room">
           <div id="interrogate-dialog" class="dialog-box">
             <div class="dialog-name">심문 대기 중</div>
-            <div class="dialog-text">왼쪽에서 인물을 선택한 뒤 아래 단서를 눌러 증거를 제시하세요.</div>
+            <div class="dialog-text">왼쪽에서 인물을 선택한 뒤, 진술의 빈틈을 찌를 증거 또는 도출한 추론 카드를 제시하세요.</div>
           </div>
           <div class="present-bar">
-            <span>증거 제시:</span>
+            <span>증거·추론 제시:</span>
             <div id="present-evidence" class="present-evidence"></div>
           </div>
           <div id="interrogate-log" class="interrogate-log"></div>
@@ -156,8 +159,9 @@
     <section id="screen-quiz" class="screen">
       <header class="hud">
         <button class="btn tiny" data-action="go-map">◀ 지도로</button>
-        <span class="hud-title">최종 추리</span>
-        <span class="hud-sub" id="quiz-progress">1 / 3</span>
+        <span class="hud-title">최종 추리 · 진범 및 사건 구조 특정</span>
+        <span class="hud-sub" id="quiz-progress">1 / 4</span>
+        <span class="hud-sub trust-badge" id="quiz-trust">신뢰도 100%</span>
         <button class="btn tiny exit" data-action="open-exit">🚪 나가기</button>
       </header>
       <div class="quiz-area" id="quiz-area"></div>
@@ -167,8 +171,8 @@
     <section id="screen-ending" class="screen">
       <div class="noise"></div>
       <div class="ending-wrap">
-        <div class="ending-tag">CASE CLOSED</div>
-        <h1 class="ending-title">DEAD SIGNAL</h1>
+        <div class="ending-tag" id="ending-tag">CASE EVALUATION</div>
+        <h1 class="ending-title" id="ending-heading">DEAD SIGNAL</h1>
         <div id="ending-text" class="ending-text"></div>
         <div class="ending-btns">
           <button class="btn primary" data-action="to-title">타이틀로 돌아가기</button>
@@ -194,13 +198,12 @@
     <!-- 모달들 -->
     <div id="modal-howto" class="modal">
       <div class="modal-box">
-        <h2>조작 안내</h2>
+        <h2>조작 및 고난도 규칙</h2>
         <ul>
-          <li><b>스토리:</b> 화면 클릭 또는 엔터로 대사를 넘깁니다.</li>
-          <li><b>수사 지도:</b> 열린 장소를 선택해 단서를 모으세요.</li>
-          <li><b>증거 보드:</b> 단서 두 개를 고른 뒤 연결하거나 조합해 결론을 만드세요.</li>
-          <li><b>심문:</b> 인물을 고르고 수집한 증거를 제시해 진술을 끌어내세요.</li>
-          <li><b>최종 추리:</b> 추리를 마쳐 사건의 진실에 도달하세요.</li>
+          <li><b>숨겨진 진실:</b> 겉보기 용의자뿐 아니라 모든 인물의 기록과 알리바이를 의심해야 합니다.</li>
+          <li><b>교란 단서 주의:</b> 사건과 무관하거나 오해를 유도하는 단서가 섞여 있습니다.</li>
+          <li><b>2단계 조합:</b> 단서 조합으로 <b>1차 추론</b>을 만든 뒤, 1차 추론끼리 다시 조합해야 <b>핵심 진실</b>이 열립니다.</li>
+          <li><b>신뢰도 패널티:</b> 엉뚱한 증거 제시나 추리 오답 시 신뢰도가 하락합니다. 신뢰도가 0%가 되면 수사가 강제 종료됩니다.</li>
         </ul>
         <button class="btn primary" data-action="close-howto">확인</button>
       </div>
